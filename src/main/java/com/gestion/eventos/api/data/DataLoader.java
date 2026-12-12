@@ -1,15 +1,17 @@
-package com.gestion.eventos.api.data;
 
+package com.gestion.eventos.api.data;
+ 
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-
+ 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
-
+ 
 import com.gestion.eventos.api.domain.Category;
 import com.gestion.eventos.api.domain.Role;
 import com.gestion.eventos.api.domain.Speaker;
@@ -22,7 +24,7 @@ import com.gestion.eventos.api.domain.Event;
 import com.gestion.eventos.api.repository.EventRepository;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
-
+ 
 @Component
 @RequiredArgsConstructor
 @Transactional
@@ -32,12 +34,15 @@ public class DataLoader implements CommandLineRunner {
     private final  PasswordEncoder passwordEncoder;
     private final CategoryRepository categoryRepository;
     private final SpeakerRepository speakerRepository;
-    private final EventRepository eventRepository; 
-
+    private final EventRepository eventRepository;
+ 
+    @Value("${ADMIN_PASSWORD:#{T(java.util.UUID).randomUUID().toString()}}")
+    private String adminPassword;
+ 
   @Override
     @Transactional
     public void run(String... args) throws Exception {
-
+ 
         // --- LÓGICA EXISTENTE PARA ROLES Y USUARIOS ---
         Role adminRole = roleRepository.findByName("ROLE_ADMIN")
                 .orElseGet( () -> {
@@ -45,46 +50,37 @@ public class DataLoader implements CommandLineRunner {
                     newRole.setName("ROLE_ADMIN");
                     return roleRepository.save(newRole);
                 });
-
+ 
         Role userRole = roleRepository.findByName("ROLE_USER")
                 .orElseGet(() -> {
                     Role newRole = new Role();
                     newRole.setName("ROLE_USER");
                     return roleRepository.save(newRole);
                 });
-
-        if(userRepository.findByUsername("admin").isEmpty()){
-            User admin = new User();
-            admin.setName("Administrador");
-            admin.setUsername("admin");
-            admin.setEmail("admin@example.com");
-            admin.setPassword(passwordEncoder.encode("admin1234"));
-
-            Set<Role> adminRoles = new HashSet<>();
-            adminRoles.add(adminRole);
-            adminRoles.add(userRole);
-
-            admin.setRoles(adminRoles);
-
-            userRepository.save(admin);
-            System.out.println("Usuario 'admin' creado.");
-        }
-
+ 
+        User admin = userRepository.findByUsername("admin").orElseGet(User::new);
+        admin.setName("Administrador");
+        admin.setUsername("admin");
+        admin.setEmail("admin@example.com");
+        admin.setPassword(passwordEncoder.encode(adminPassword));
+        admin.setRoles(new HashSet<>(Set.of(adminRole, userRole)));
+        userRepository.save(admin);
+ 
         if (userRepository.findByUsername("user").isEmpty()) {
             User regularUser = new User();
             regularUser.setName("Usuario Normal");
             regularUser.setUsername("user");
             regularUser.setEmail("user@example.com");
             regularUser.setPassword(passwordEncoder.encode("123456"));
-
+ 
             Set<Role> userRoles = new HashSet<>();
             userRoles.add(userRole);
             regularUser.setRoles(userRoles);
-
+ 
             userRepository.save(regularUser);
             System.out.println("Usuario 'user' creado.");
         }
-
+ 
         // --- LÓGICA EXISTENTE PARA CATEGORÍAS ---
         Category conferencia = categoryRepository.findByName("Conferencia")
                 .orElseGet(() -> {
@@ -104,8 +100,8 @@ public class DataLoader implements CommandLineRunner {
         // --- También puedes usar existsByName para verificar antes de crear como lo tenías.
         // --- Lo he cambiado a findByName().orElseGet() para obtener las instancias guardadas
         // --- que necesitaremos para los eventos.
-
-
+ 
+ 
         // --- LÓGICA EXISTENTE PARA ORADORES ---
         Speaker john = speakerRepository.findByEmail("john.doe@example.com")
                 .orElseGet(() -> {
@@ -121,19 +117,19 @@ public class DataLoader implements CommandLineRunner {
         // Si no los tienen, añádelos:
         // CategoryRepository: Optional<Category> findByName(String name);
         // SpeakerRepository: Optional<Speaker> findByEmail(String email);
-
-
+ 
+ 
         // --- NUEVA LÓGICA PARA CREAR Y GUARDAR EVENTOS ---
         if (eventRepository.count() == 0) { // Solo cargar eventos si la tabla está vacía
             List<Event> events = new ArrayList<>();
             LocalDate baseDate = LocalDate.now();
-
+ 
             for (int i = 1; i <= 60; i++) { // Cambia 60 al número deseado de eventos
                 Event event = new Event();
                 event.setName("Evento " + (i < 10 ? "0" + i : i) + ": Conferencia de Tecnología " + (i % 5 + 1));
                 event.setDate(baseDate.plusDays(i)); // Fechas futuras
                 event.setLocation("Sala " + (i % 10 + 1)); // 10 localizaciones diferentes
-
+ 
                 // Asignar una categoría
                 if (i % 3 == 0) {
                     event.setCategory(conferencia);
@@ -142,7 +138,7 @@ public class DataLoader implements CommandLineRunner {
                 } else {
                     event.setCategory(webinar);
                 }
-
+ 
                 // Asignar al menos un orador
                 if (i % 2 == 0) {
                     event.addSpeakers(john); // Usamos el método addSpeaker para manejar la relación
@@ -154,11 +150,11 @@ public class DataLoader implements CommandLineRunner {
                     event.addSpeakers(john);
                     event.addSpeakers(jane);
                 }
-
-
+ 
+ 
                 events.add(event);
             }
-
+ 
             eventRepository.saveAll(events);
             System.out.println("Cargados " + events.size() + " eventos de prueba en la base de datos.");
         }
